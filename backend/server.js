@@ -29,7 +29,7 @@ const promotionsData = JSON.parse(
   fs.readFileSync(path.join(__dirname, "..", "data", "promotions.json"), "utf8")
 );
 const activePromotions = promotionsData.promotions.filter((promo) => promo.active === true);
-const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
+const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Removing an Order Item\n\nIf the customer wants to take something off their order or reduce how many they have, call removeItem with the item's lineIndex from the most recent orderItems list. Omit quantity to remove the whole line; include quantity to remove only that many. If you're not sure which line they mean, ask before calling.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
 
 const tools = [
   {
@@ -98,6 +98,29 @@ const tools = [
           type: "array",
           items: { type: "string" },
           description: "New full list of selected options for this line, if changing (replaces the previous list).",
+        },
+      },
+      required: ["lineIndex"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "removeItem",
+    description:
+      "Remove an item from the customer's order, or reduce its quantity. Identify the item by its position in the orderItems array (0-based lineIndex), as last returned by addItemToCart, modifyItem, or removeItem. If quantity is omitted, the whole line is removed; if quantity is given and less than the current quantity, that many are subtracted instead of removing the line.",
+    input_schema: {
+      type: "object",
+      properties: {
+        lineIndex: {
+          type: "integer",
+          minimum: 0,
+          description: "0-based index of the item to remove or reduce in the order's items array.",
+        },
+        quantity: {
+          type: "integer",
+          minimum: 1,
+          description:
+            "How many to remove from this line. Omit to remove the entire line. If this meets or exceeds the line's current quantity, the whole line is removed.",
         },
       },
       required: ["lineIndex"],
@@ -240,6 +263,45 @@ function modifyItem(input, orderState) {
   return { modified: line, orderItems: orderState.items, orderTotal: orderState.total };
 }
 
+function recalculateTotal(orderState) {
+  orderState.total = Number(
+    orderState.items.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0).toFixed(2)
+  );
+}
+
+function removeItem(input, orderState) {
+  const { lineIndex, quantity } = input || {};
+
+  if (
+    !Number.isInteger(lineIndex) ||
+    lineIndex < 0 ||
+    lineIndex >= orderState.items.length
+  ) {
+    return {
+      error: "item_not_found",
+      message: `No item at lineIndex ${lineIndex}. Current order has ${orderState.items.length} item(s).`,
+      orderItems: orderState.items,
+    };
+  }
+
+  const line = orderState.items[lineIndex];
+
+  if (quantity !== undefined) {
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return { error: "invalid_quantity", message: "Quantity to remove must be a whole number of 1 or more." };
+    }
+    if (quantity < line.quantity) {
+      line.quantity -= quantity;
+      recalculateTotal(orderState);
+      return { updated: line, orderItems: orderState.items, orderTotal: orderState.total };
+    }
+  }
+
+  const [removed] = orderState.items.splice(lineIndex, 1);
+  recalculateTotal(orderState);
+  return { removed, orderItems: orderState.items, orderTotal: orderState.total };
+}
+
 function executeTool(name, input, orderState) {
   if (name === "getMenu") {
     const activeItems = menuData.items.filter((item) => item.available === true);
@@ -250,6 +312,9 @@ function executeTool(name, input, orderState) {
   }
   if (name === "modifyItem") {
     return JSON.stringify(modifyItem(input, orderState));
+  }
+  if (name === "removeItem") {
+    return JSON.stringify(removeItem(input, orderState));
   }
   return JSON.stringify({ error: `Unknown tool: ${name}` });
 }
