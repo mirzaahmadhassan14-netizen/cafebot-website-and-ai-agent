@@ -1,0 +1,28 @@
+{
+  "promotions": [
+    {
+      "id": "happy-hour-coffee",
+      "name": "Happy Hour Coffee Discount",
+      "rule": "20% off any Coffee category drink.",
+      "discountValue": "20%",
+      "eligibility": "Valid Monday–Friday, 2:00 PM–4:00 PM, in-store orders only.",
+      "active": true
+    },
+    {
+      "id": "student-discount",
+      "name": "Student Discount",
+      "rule": "10% off the entire order.",
+      "discountValue": "10%",
+      "eligibility": "Valid student ID must be shown at time of purchase.",
+      "active": true
+    },
+    {
+      "id": "winter-warmer-2025",
+      "name": "Winter Warmer $1 Off",
+      "rule": "$1.00 off any Medium or Large hot drink.",
+      "discountValue": "$1.00",
+      "eligibility": "Hot beverages only, Medium or Large size, in-store purchase only.",
+      "active": false
+    }
+  ]
+}

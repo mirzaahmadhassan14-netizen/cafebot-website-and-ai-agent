@@ -1,0 +1,184 @@
+{
+  "cafe": {
+    "name": "Bean & Brew Café",
+    "address": "123 Maple Street, Springfield, IL 62701",
+    "phone": "(555) 123-4567",
+    "hours": [
+      { "days": "Monday – Friday", "time": "7:00 AM – 6:00 PM" },
+      { "days": "Saturday", "time": "8:00 AM – 6:00 PM" },
+      { "days": "Sunday", "time": "8:00 AM – 4:00 PM" }
+    ]
+  },
+  "items": [
+    {
+      "id": "espresso",
+      "name": "Espresso",
+      "category": "Coffee",
+      "description": "A rich, concentrated shot pulled from our house blend.",
+      "sizes": [
+        { "label": "Single", "price": 3.25 },
+        { "label": "Double", "price": 4.25 }
+      ],
+      "options": ["Decaf"],
+      "allergens": [],
+      "available": true
+    },
+    {
+      "id": "americano",
+      "name": "Americano",
+      "category": "Coffee",
+      "description": "Espresso topped with hot water for a lighter, smooth cup.",
+      "sizes": [
+        { "label": "Small", "price": 3.25 },
+        { "label": "Medium", "price": 3.75 },
+        { "label": "Large", "price": 4.25 }
+      ],
+      "options": ["Decaf"],
+      "allergens": [],
+      "available": true
+    },
+    {
+      "id": "cappuccino",
+      "name": "Cappuccino",
+      "category": "Coffee",
+      "description": "Espresso topped with steamed milk and a thick layer of foam.",
+      "sizes": [
+        { "label": "Small", "price": 4.00 },
+        { "label": "Medium", "price": 4.50 },
+        { "label": "Large", "price": 5.00 }
+      ],
+      "options": ["Oat milk", "Almond milk", "Decaf", "Extra shot"],
+      "allergens": ["Dairy"],
+      "available": true
+    },
+    {
+      "id": "caffe-latte",
+      "name": "Caffè Latte",
+      "category": "Coffee",
+      "description": "Smooth espresso with steamed milk and a light layer of foam.",
+      "sizes": [
+        { "label": "Small", "price": 4.25 },
+        { "label": "Medium", "price": 4.75 },
+        { "label": "Large", "price": 5.25 }
+      ],
+      "options": ["Oat milk", "Almond milk", "Decaf", "Extra shot"],
+      "allergens": ["Dairy"],
+      "available": true
+    },
+    {
+      "id": "mocha",
+      "name": "Mocha",
+      "category": "Coffee",
+      "description": "Espresso with steamed milk and rich chocolate, topped with foam.",
+      "sizes": [
+        { "label": "Small", "price": 4.75 },
+        { "label": "Medium", "price": 5.25 },
+        { "label": "Large", "price": 5.75 }
+      ],
+      "options": ["Oat milk", "Almond milk", "Decaf", "Extra shot", "Whipped cream"],
+      "allergens": ["Dairy"],
+      "available": true
+    },
+    {
+      "id": "cold-brew",
+      "name": "Cold Brew",
+      "category": "Coffee",
+      "description": "Slow-steeped for 18 hours for a smooth, low-acid finish.",
+      "sizes": [
+        { "label": "Small", "price": 3.75 },
+        { "label": "Medium", "price": 4.25 },
+        { "label": "Large", "price": 4.75 }
+      ],
+      "options": ["Oat milk", "Almond milk"],
+      "allergens": [],
+      "available": true
+    },
+    {
+      "id": "chai-latte",
+      "name": "Chai Latte",
+      "category": "Tea",
+      "description": "Spiced black tea concentrate with steamed milk.",
+      "sizes": [
+        { "label": "Small", "price": 4.25 },
+        { "label": "Medium", "price": 4.75 },
+        { "label": "Large", "price": 5.25 }
+      ],
+      "options": ["Oat milk", "Almond milk"],
+      "allergens": ["Dairy"],
+      "available": true
+    },
+    {
+      "id": "green-tea",
+      "name": "Green Tea",
+      "category": "Tea",
+      "description": "A light, grassy loose-leaf green tea steeped to order.",
+      "sizes": [
+        { "label": "Regular", "price": 3.00 },
+        { "label": "Large", "price": 3.50 }
+      ],
+      "options": ["Honey"],
+      "allergens": [],
+      "available": true
+    },
+    {
+      "id": "butter-croissant",
+      "name": "Butter Croissant",
+      "category": "Pastries",
+      "description": "Flaky, buttery, and baked fresh every morning.",
+      "sizes": [{ "label": "Regular", "price": 3.50 }],
+      "options": ["Warmed"],
+      "allergens": ["Gluten", "Dairy", "Egg"],
+      "available": true
+    },
+    {
+      "id": "blueberry-muffin",
+      "name": "Blueberry Muffin",
+      "category": "Pastries",
+      "description": "Loaded with blueberries and topped with a sugar crumble.",
+      "sizes": [{ "label": "Regular", "price": 3.75 }],
+      "options": ["Warmed"],
+      "allergens": ["Gluten", "Dairy", "Egg"],
+      "available": true
+    },
+    {
+      "id": "banana-bread",
+      "name": "Banana Bread",
+      "category": "Pastries",
+      "description": "Moist and lightly spiced, made with ripe bananas.",
+      "sizes": [{ "label": "Regular", "price": 3.25 }],
+      "options": ["Warmed"],
+      "allergens": ["Gluten", "Dairy", "Egg"],
+      "available": false
+    },
+    {
+      "id": "cinnamon-roll",
+      "name": "Cinnamon Roll",
+      "category": "Pastries",
+      "description": "Soft-baked and finished with a warm vanilla glaze.",
+      "sizes": [{ "label": "Regular", "price": 4.00 }],
+      "options": ["Warmed"],
+      "allergens": ["Gluten", "Dairy", "Egg"],
+      "available": true
+    },
+    {
+      "id": "avocado-toast",
+      "name": "Avocado Toast",
+      "category": "Food",
+      "description": "Smashed avocado on toasted sourdough with a squeeze of lemon and chili flakes.",
+      "sizes": [{ "label": "Regular", "price": 6.50 }],
+      "options": ["Add fried egg", "Gluten-free bread (+$1.00)"],
+      "allergens": ["Gluten"],
+      "available": true
+    },
+    {
+      "id": "breakfast-sandwich",
+      "name": "Breakfast Sandwich",
+      "category": "Food",
+      "description": "Egg, cheddar, and your choice of bacon or sausage on a toasted English muffin.",
+      "sizes": [{ "label": "Regular", "price": 6.75 }],
+      "options": ["Bacon", "Sausage", "No meat", "Swap egg for egg whites"],
+      "allergens": ["Gluten", "Dairy", "Egg"],
+      "available": true
+    }
+  ]
+}
