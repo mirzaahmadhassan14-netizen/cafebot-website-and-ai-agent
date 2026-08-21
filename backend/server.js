@@ -29,7 +29,7 @@ const promotionsData = JSON.parse(
   fs.readFileSync(path.join(__dirname, "..", "data", "promotions.json"), "utf8")
 );
 const activePromotions = promotionsData.promotions.filter((promo) => promo.active === true);
-const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
+const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
 
 const tools = [
   {
@@ -70,6 +70,37 @@ const tools = [
         },
       },
       required: ["itemId"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "modifyItem",
+    description:
+      "Change the quantity, size, and/or options of an item already in the customer's order. Identify the item by its position in the orderItems array (0-based lineIndex), as last returned by addItemToCart or modifyItem. Only include the fields that are changing; omitted fields keep their current value.",
+    input_schema: {
+      type: "object",
+      properties: {
+        lineIndex: {
+          type: "integer",
+          minimum: 0,
+          description: "0-based index of the item to modify in the order's items array.",
+        },
+        quantity: {
+          type: "integer",
+          minimum: 1,
+          description: "New quantity for this line, if changing.",
+        },
+        size: {
+          type: "string",
+          description: "New size label, if changing.",
+        },
+        options: {
+          type: "array",
+          items: { type: "string" },
+          description: "New full list of selected options for this line, if changing (replaces the previous list).",
+        },
+      },
+      required: ["lineIndex"],
       additionalProperties: false,
     },
   },
@@ -136,6 +167,79 @@ function addItemToCart(input, orderState) {
   return { added: cartLine, orderItems: orderState.items, orderTotal: orderState.total };
 }
 
+function modifyItem(input, orderState) {
+  const { lineIndex, quantity, size, options } = input || {};
+
+  if (
+    !Number.isInteger(lineIndex) ||
+    lineIndex < 0 ||
+    lineIndex >= orderState.items.length
+  ) {
+    return {
+      error: "item_not_found",
+      message: `No item at lineIndex ${lineIndex}. Current order has ${orderState.items.length} item(s).`,
+      orderItems: orderState.items,
+    };
+  }
+
+  const line = orderState.items[lineIndex];
+  const item = findMenuItem(line.itemId);
+  if (!item) {
+    return { error: `Menu item "${line.itemId}" no longer exists.` };
+  }
+
+  const validSizeLabels = item.sizes.map((s) => s.label);
+  let newSize = line.size;
+  if (size !== undefined) {
+    if (!validSizeLabels.includes(size)) {
+      return {
+        error: "invalid_size",
+        message: `${item.name} doesn't offer size "${size}". Valid sizes: ${validSizeLabels.join(", ")}.`,
+        validSizes: validSizeLabels,
+      };
+    }
+    newSize = size;
+  }
+  const sizeEntry = item.sizes.find((s) => s.label === newSize);
+
+  let newOptions = line.options;
+  if (options !== undefined) {
+    const chosenOptions = Array.isArray(options) ? options : [];
+    const invalidOptions = chosenOptions.filter((opt) => !item.options.includes(opt));
+    if (invalidOptions.length > 0) {
+      return {
+        error: "invalid_options",
+        message: `${item.name} doesn't offer: ${invalidOptions.join(", ")}. Valid options are: ${
+          item.options.length ? item.options.join(", ") : "none"
+        }.`,
+        validOptions: item.options,
+      };
+    }
+    newOptions = chosenOptions;
+  }
+
+  const newQuantity =
+    quantity !== undefined
+      ? Number.isInteger(quantity) && quantity > 0
+        ? quantity
+        : null
+      : line.quantity;
+  if (newQuantity === null) {
+    return { error: "invalid_quantity", message: "Quantity must be a whole number of 1 or more." };
+  }
+
+  line.size = newSize;
+  line.options = newOptions;
+  line.quantity = newQuantity;
+  line.unitPrice = sizeEntry.price;
+
+  orderState.total = Number(
+    orderState.items.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0).toFixed(2)
+  );
+
+  return { modified: line, orderItems: orderState.items, orderTotal: orderState.total };
+}
+
 function executeTool(name, input, orderState) {
   if (name === "getMenu") {
     const activeItems = menuData.items.filter((item) => item.available === true);
@@ -143,6 +247,9 @@ function executeTool(name, input, orderState) {
   }
   if (name === "addItemToCart") {
     return JSON.stringify(addItemToCart(input, orderState));
+  }
+  if (name === "modifyItem") {
+    return JSON.stringify(modifyItem(input, orderState));
   }
   return JSON.stringify({ error: `Unknown tool: ${name}` });
 }
