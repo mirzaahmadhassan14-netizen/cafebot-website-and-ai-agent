@@ -815,11 +815,24 @@ function buildOrderSummary(orderState) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Orders storage
+//
+// This reads and writes data/orders.json directly on the local filesystem.
+// It's for development/demo purposes only — fine for a single local server,
+// not safe for concurrent writers or production use.
+//
+// In particular, this will not work as persistent storage if deployed to
+// Vercel (or similar serverless platforms): serverless functions run in
+// ephemeral, isolated instances, and Vercel's filesystem is read-only outside
+// of /tmp — writes made here are not guaranteed to persist or to be visible
+// to other invocations. A real deployment needs an actual database or
+// external storage service instead.
+// ---------------------------------------------------------------------------
+
 const ORDERS_FILE = path.join(__dirname, "..", "data", "orders.json");
 const ORDER_STATUS_SEQUENCE = ["NEW", "PREPARING", "READY", "COMPLETED"];
 
-// Dev-only file-based storage — fine for a single local demo server; not safe
-// for concurrent writers or production use.
 function loadOrders() {
   return JSON.parse(fs.readFileSync(ORDERS_FILE, "utf8"));
 }
