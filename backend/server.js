@@ -776,9 +776,18 @@ function buildOrderSummary(orderState) {
 }
 
 const ORDERS_FILE = path.join(__dirname, "..", "data", "orders.json");
+const ORDER_STATUS_SEQUENCE = ["NEW", "PREPARING", "READY", "COMPLETED"];
 
 // Dev-only file-based storage — fine for a single local demo server; not safe
 // for concurrent writers or production use.
+function loadOrders() {
+  return JSON.parse(fs.readFileSync(ORDERS_FILE, "utf8"));
+}
+
+function writeOrders(orders) {
+  fs.writeFileSync(ORDERS_FILE, JSON.stringify(orders, null, 2));
+}
+
 function saveOrder(orderState) {
   const { readyForCheckout, missing, ...summary } = buildOrderSummary(orderState);
   const order = {
@@ -788,9 +797,9 @@ function saveOrder(orderState) {
     ...summary,
   };
 
-  const existing = JSON.parse(fs.readFileSync(ORDERS_FILE, "utf8"));
+  const existing = loadOrders();
   existing.push(order);
-  fs.writeFileSync(ORDERS_FILE, JSON.stringify(existing, null, 2));
+  writeOrders(existing);
 
   return order;
 }
@@ -1017,6 +1026,27 @@ app.post("/api/chat", async (req, res) => {
       conversationHistory: [...history, userMessage],
     });
   }
+});
+
+app.get("/api/orders", (req, res) => {
+  res.json(loadOrders());
+});
+
+app.post("/api/orders/:orderId/advance", (req, res) => {
+  const orders = loadOrders();
+  const order = orders.find((o) => o.orderId === req.params.orderId);
+  if (!order) {
+    return res.status(404).json({ error: "Order not found" });
+  }
+
+  const currentIndex = ORDER_STATUS_SEQUENCE.indexOf(order.status);
+  if (currentIndex === -1 || currentIndex === ORDER_STATUS_SEQUENCE.length - 1) {
+    return res.status(400).json({ error: `Order is already ${order.status} and cannot be advanced further.` });
+  }
+
+  order.status = ORDER_STATUS_SEQUENCE[currentIndex + 1];
+  writeOrders(orders);
+  res.json(order);
 });
 
 app.listen(PORT, () => {
