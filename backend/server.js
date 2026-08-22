@@ -29,7 +29,7 @@ const promotionsData = JSON.parse(
   fs.readFileSync(path.join(__dirname, "..", "data", "promotions.json"), "utf8")
 );
 const activePromotions = promotionsData.promotions.filter((promo) => promo.active === true);
-const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Removing an Order Item\n\nIf the customer wants to take something off their order or reduce how many they have, call removeItem with the item's lineIndex from the most recent orderItems list. Omit quantity to remove the whole line; include quantity to remove only that many. If you're not sure which line they mean, ask before calling.\n\n## Viewing the Order\n\nIf the customer asks what's in their order, or you need the current lineIndex positions before calling modifyItem or removeItem, call viewCart. It returns items, quantities, and customizations only — it does not include prices or a total.\n\n## Recommending Items\n\nAfter adding an item to the order (or whenever it feels natural), you may call getRecommendation to see if there's a complementary item worth mentioning. Offer at most 1-2 items from what it returns, phrased as a low-pressure suggestion — never invent a product of your own. If recommendations is empty, don't suggest anything; just continue. Once you've offered an item, don't bring it up again later in the conversation, whether or not the customer took it.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
+const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Removing an Order Item\n\nIf the customer wants to take something off their order or reduce how many they have, call removeItem with the item's lineIndex from the most recent orderItems list. Omit quantity to remove the whole line; include quantity to remove only that many. If you're not sure which line they mean, ask before calling.\n\n## Viewing the Order\n\nIf the customer asks what's in their order, or you need the current lineIndex positions before calling modifyItem or removeItem, call viewCart. It returns items, quantities, and customizations only — it does not include prices or a total.\n\n## Recommending Items\n\nAfter adding an item to the order (or whenever it feels natural), you may call getRecommendation to see if there's a complementary item worth mentioning. Offer at most 1-2 items from what it returns, phrased as a low-pressure suggestion — never invent a product of your own. If recommendations is empty, don't suggest anything; just continue. Once you've offered an item, don't bring it up again later in the conversation, whether or not the customer took it.\n\n## Applying Promotions\n\nOnly the promotions listed under Active Promotions below are real — if a customer mentions a discount code or promotion that isn't in that list, tell them it's not valid; never call applyPromotion with a made-up id, and never say a discount was applied without calling applyPromotion first and getting applied: true back. Ask the customer for whatever the promotion's eligibility depends on (e.g. whether this is an in-store order, whether they can show a student ID) before calling it. If it returns eligible: false, tell the customer why and do not apply anything.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
 
 const tools = [
   {
@@ -144,6 +144,30 @@ const tools = [
     input_schema: {
       type: "object",
       properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "applyPromotion",
+    description:
+      "Check an active promotion's eligibility against the current order and, if eligible, apply it. Only ever call this with a promotionId from the Active Promotions list in your system prompt — never with a code or name the customer made up, and never tell the customer a discount is applied without calling this first. If the promotion is unknown or inactive, this returns an error instead of applying anything.",
+    input_schema: {
+      type: "object",
+      properties: {
+        promotionId: {
+          type: "string",
+          description: "The id of the promotion to check/apply, exactly as listed in the Active Promotions section of the system prompt.",
+        },
+        inStoreOrder: {
+          type: "boolean",
+          description: "Whether the customer said this is an in-store/dine-in order. Required for promotions whose eligibility depends on this.",
+        },
+        studentIdShown: {
+          type: "boolean",
+          description: "Whether the customer confirmed they'll show a valid student ID at purchase. Required for promotions whose eligibility depends on this.",
+        },
+      },
+      required: ["promotionId"],
       additionalProperties: false,
     },
   },
@@ -381,6 +405,101 @@ function getRecommendation(orderState) {
   return { recommendations };
 }
 
+function findPromotion(promotionId) {
+  return promotionsData.promotions.find((promo) => promo.id === promotionId);
+}
+
+// Eligibility rules are free-text in promotions.json, so each known promotion id
+// gets its own check here. An id with no case below is refused rather than guessed.
+function checkPromotionEligibility(promotion, input, orderState) {
+  if (promotion.id === "happy-hour-coffee") {
+    const hasCoffeeItem = orderState.items.some((line) => {
+      const item = findMenuItem(line.itemId);
+      return item && item.category === "Coffee";
+    });
+    if (!hasCoffeeItem) {
+      return { eligible: false, reason: "The order has no Coffee category drink to discount." };
+    }
+    if (input.inStoreOrder !== true) {
+      return { eligible: false, reason: "Happy Hour Coffee Discount is only valid for in-store orders." };
+    }
+    const now = new Date();
+    const isWeekday = now.getDay() >= 1 && now.getDay() <= 5;
+    const isHappyHour = now.getHours() >= 14 && now.getHours() < 16;
+    if (!isWeekday || !isHappyHour) {
+      return { eligible: false, reason: "Happy Hour Coffee Discount is only valid Monday–Friday, 2:00 PM–4:00 PM." };
+    }
+    return { eligible: true };
+  }
+
+  if (promotion.id === "student-discount") {
+    if (input.studentIdShown !== true) {
+      return { eligible: false, reason: "Student Discount requires a valid student ID shown at purchase." };
+    }
+    return { eligible: true };
+  }
+
+  return { eligible: false, reason: "Eligibility for this promotion cannot be automatically verified." };
+}
+
+function calculateDiscountAmount(promotion, orderState) {
+  if (promotion.id === "happy-hour-coffee") {
+    const coffeeSubtotal = orderState.items.reduce((sum, line) => {
+      const item = findMenuItem(line.itemId);
+      return item && item.category === "Coffee" ? sum + line.unitPrice * line.quantity : sum;
+    }, 0);
+    return Number((coffeeSubtotal * 0.2).toFixed(2));
+  }
+  if (promotion.id === "student-discount") {
+    return Number((orderState.total * 0.1).toFixed(2));
+  }
+  return 0;
+}
+
+function applyPromotion(input, orderState) {
+  const { promotionId } = input || {};
+
+  const promotion = findPromotion(promotionId);
+  if (!promotion) {
+    return {
+      applied: false,
+      error: "unknown_promotion",
+      message: `No promotion with id "${promotionId}" exists. Never apply or mention a discount that isn't a real, listed promotion.`,
+    };
+  }
+  if (!promotion.active) {
+    return {
+      applied: false,
+      error: "not_active",
+      message: `${promotion.name} is not currently active and cannot be applied.`,
+    };
+  }
+  if (orderState.discount && orderState.discount !== promotion.id) {
+    return {
+      applied: false,
+      error: "promotion_already_applied",
+      message: `${orderState.discount} is already applied to this order. Only one promotion can be applied at a time.`,
+    };
+  }
+
+  const eligibility = checkPromotionEligibility(promotion, input || {}, orderState);
+  if (!eligibility.eligible) {
+    return { applied: false, eligible: false, reason: eligibility.reason };
+  }
+
+  const discountAmount = calculateDiscountAmount(promotion, orderState);
+  orderState.discount = promotion.id;
+  orderState.discountAmount = discountAmount;
+
+  return {
+    applied: true,
+    promotion: { id: promotion.id, name: promotion.name, discountValue: promotion.discountValue },
+    discountAmount,
+    orderSubtotal: orderState.total,
+    orderTotalAfterDiscount: Number((orderState.total - discountAmount).toFixed(2)),
+  };
+}
+
 function executeTool(name, input, orderState) {
   if (name === "getMenu") {
     const activeItems = menuData.items.filter((item) => item.available === true);
@@ -401,6 +520,9 @@ function executeTool(name, input, orderState) {
   if (name === "getRecommendation") {
     return JSON.stringify(getRecommendation(orderState));
   }
+  if (name === "applyPromotion") {
+    return JSON.stringify(applyPromotion(input, orderState));
+  }
   return JSON.stringify({ error: `Unknown tool: ${name}` });
 }
 
@@ -413,6 +535,7 @@ function createOrderState() {
     orderType: null, // "pickup" | "delivery"
     customer: { name: null, phone: null, email: null },
     discount: null, // promotion id applied to this order, or null
+    discountAmount: 0,
     total: 0,
     confirmed: false,
     status: "building", // "building" | "confirmed" | "cancelled"
