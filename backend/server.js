@@ -29,7 +29,7 @@ const promotionsData = JSON.parse(
   fs.readFileSync(path.join(__dirname, "..", "data", "promotions.json"), "utf8")
 );
 const activePromotions = promotionsData.promotions.filter((promo) => promo.active === true);
-const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Removing an Order Item\n\nIf the customer wants to take something off their order or reduce how many they have, call removeItem with the item's lineIndex from the most recent orderItems list. Omit quantity to remove the whole line; include quantity to remove only that many. If you're not sure which line they mean, ask before calling.\n\n## Viewing the Order\n\nIf the customer asks what's in their order, or you need the current lineIndex positions before calling modifyItem or removeItem, call viewCart. It returns items, quantities, and customizations only — it does not include prices or a total.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
+const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Removing an Order Item\n\nIf the customer wants to take something off their order or reduce how many they have, call removeItem with the item's lineIndex from the most recent orderItems list. Omit quantity to remove the whole line; include quantity to remove only that many. If you're not sure which line they mean, ask before calling.\n\n## Viewing the Order\n\nIf the customer asks what's in their order, or you need the current lineIndex positions before calling modifyItem or removeItem, call viewCart. It returns items, quantities, and customizations only — it does not include prices or a total.\n\n## Recommending Items\n\nAfter adding an item to the order (or whenever it feels natural), you may call getRecommendation to see if there's a complementary item worth mentioning. Offer at most 1-2 items from what it returns, phrased as a low-pressure suggestion — never invent a product of your own. If recommendations is empty, don't suggest anything; just continue. Once you've offered an item, don't bring it up again later in the conversation, whether or not the customer took it.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
 
 const tools = [
   {
@@ -131,6 +131,16 @@ const tools = [
     name: "viewCart",
     description:
       "Get a concise, itemized summary of everything currently in the customer's order — item name, size, quantity, and options for each line, in lineIndex order. Does not include prices or a total.",
+    input_schema: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "getRecommendation",
+    description:
+      "Get 1-2 real, currently-available menu items that would complement the customer's current order (e.g. a pastry to go with a drink-only order, or a drink to go with a food-only order). Only ever suggest items this tool returns — never invent a product. If it returns an empty recommendations array, do not offer a suggestion. Each item is only ever returned once per session, so once you've mentioned it, don't bring it up again even if the customer didn't take it.",
     input_schema: {
       type: "object",
       properties: {},
@@ -325,6 +335,52 @@ function viewCart(orderState) {
   return { items, itemCount: items.length };
 }
 
+const DRINK_CATEGORIES = ["Coffee", "Tea"];
+const FOOD_CATEGORIES = ["Pastries", "Food"];
+
+function getRecommendation(orderState) {
+  if (orderState.items.length === 0) {
+    return { recommendations: [], reason: "no_items_yet" };
+  }
+
+  const categoriesInCart = new Set(
+    orderState.items
+      .map((line) => findMenuItem(line.itemId))
+      .filter(Boolean)
+      .map((item) => item.category)
+  );
+  const itemIdsInCart = new Set(orderState.items.map((line) => line.itemId));
+
+  const hasDrink = DRINK_CATEGORIES.some((c) => categoriesInCart.has(c));
+  const hasFood = FOOD_CATEGORIES.some((c) => categoriesInCart.has(c));
+
+  let targetCategories = [];
+  if (hasDrink && !hasFood) {
+    targetCategories = FOOD_CATEGORIES;
+  } else if (hasFood && !hasDrink) {
+    targetCategories = DRINK_CATEGORIES;
+  } else {
+    return { recommendations: [], reason: "order_already_balanced" };
+  }
+
+  const candidates = menuData.items.filter(
+    (item) =>
+      item.available === true &&
+      targetCategories.includes(item.category) &&
+      !itemIdsInCart.has(item.id) &&
+      !orderState.recommendedItemIds.includes(item.id)
+  );
+
+  const recommendations = candidates.slice(0, 2);
+  if (recommendations.length === 0) {
+    return { recommendations: [], reason: "no_new_suggestions" };
+  }
+
+  recommendations.forEach((item) => orderState.recommendedItemIds.push(item.id));
+
+  return { recommendations };
+}
+
 function executeTool(name, input, orderState) {
   if (name === "getMenu") {
     const activeItems = menuData.items.filter((item) => item.available === true);
@@ -342,6 +398,9 @@ function executeTool(name, input, orderState) {
   if (name === "removeItem") {
     return JSON.stringify(removeItem(input, orderState));
   }
+  if (name === "getRecommendation") {
+    return JSON.stringify(getRecommendation(orderState));
+  }
   return JSON.stringify({ error: `Unknown tool: ${name}` });
 }
 
@@ -357,6 +416,7 @@ function createOrderState() {
     total: 0,
     confirmed: false,
     status: "building", // "building" | "confirmed" | "cancelled"
+    recommendedItemIds: [], // items already suggested this session — never suggested again
   };
 }
 
