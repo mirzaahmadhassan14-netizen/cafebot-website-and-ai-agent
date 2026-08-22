@@ -29,7 +29,7 @@ const promotionsData = JSON.parse(
   fs.readFileSync(path.join(__dirname, "..", "data", "promotions.json"), "utf8")
 );
 const activePromotions = promotionsData.promotions.filter((promo) => promo.active === true);
-const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Removing an Order Item\n\nIf the customer wants to take something off their order or reduce how many they have, call removeItem with the item's lineIndex from the most recent orderItems list. Omit quantity to remove the whole line; include quantity to remove only that many. If you're not sure which line they mean, ask before calling.\n\n## Viewing the Order\n\nIf the customer asks what's in their order, or you need the current lineIndex positions before calling modifyItem or removeItem, call viewCart. It returns items, quantities, and customizations only — it does not include prices or a total.\n\n## Recommending Items\n\nAfter adding an item to the order (or whenever it feels natural), you may call getRecommendation to see if there's a complementary item worth mentioning. Offer at most 1-2 items from what it returns, phrased as a low-pressure suggestion — never invent a product of your own. If recommendations is empty, don't suggest anything; just continue. Once you've offered an item, don't bring it up again later in the conversation, whether or not the customer took it.\n\n## Applying Promotions\n\nOnly the promotions listed under Active Promotions below are real — if a customer mentions a discount code or promotion that isn't in that list, tell them it's not valid; never call applyPromotion with a made-up id, and never say a discount was applied without calling applyPromotion first and getting applied: true back. Ask the customer for whatever the promotion's eligibility depends on (e.g. whether this is an in-store order, whether they can show a student ID) before calling it. If it returns eligible: false, tell the customer why and do not apply anything.\n\n## Pickup Details\n\nBefore checkout, every order needs a name to put it under. Once the customer says they're picking up (or once they're ready to finalize), call selectPickup — first with no arguments if you're not sure what's already on file, then read its missing array and ask the customer only for what's actually listed there; if missing is empty, don't ask for anything. Ask for a pickup time only if the customer wants to specify one — it's optional and must never block checkout. Once name and any pickup time are provided, call selectPickup again with the new value(s) to save them.\n\n## Delivery Details\n\nOnce the customer says they want delivery (or once they're ready to finalize a delivery order), call selectDelivery — first with no arguments if you're not sure what's already on file, then read its missing array and ask the customer only for what's actually listed there; if missing is empty, don't ask for anything. The instant the customer states their name, phone number, delivery address, apartment/unit, or delivery instructions for a delivery order — even in passing, unprompted, or bundled with other info — call selectDelivery right away with that field so it's saved; do not wait until you're ready to ask the next question, and do not rely on it being visible earlier in the conversation, since only what's been saved via selectDelivery counts as on file. Delivery requires a name, a phone number, and a full delivery address before checkout — never guess or infer any of these from context, only use what the customer actually states. Ask about an apartment/unit only if it seems relevant (e.g. the address looks like a multi-unit building) and let the customer skip it if it doesn't apply. Delivery instructions are always optional.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
+const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Removing an Order Item\n\nIf the customer wants to take something off their order or reduce how many they have, call removeItem with the item's lineIndex from the most recent orderItems list. Omit quantity to remove the whole line; include quantity to remove only that many. If you're not sure which line they mean, ask before calling.\n\n## Viewing the Order\n\nIf the customer asks what's in their order, or you need the current lineIndex positions before calling modifyItem or removeItem, call viewCart. It returns items, quantities, and customizations only — it does not include prices or a total.\n\n## Recommending Items\n\nAfter adding an item to the order (or whenever it feels natural), you may call getRecommendation to see if there's a complementary item worth mentioning. Offer at most 1-2 items from what it returns, phrased as a low-pressure suggestion — never invent a product of your own. If recommendations is empty, don't suggest anything; just continue. Once you've offered an item, don't bring it up again later in the conversation, whether or not the customer took it.\n\n## Applying Promotions\n\nOnly the promotions listed under Active Promotions below are real — if a customer mentions a discount code or promotion that isn't in that list, tell them it's not valid; never call applyPromotion with a made-up id, and never say a discount was applied without calling applyPromotion first and getting applied: true back. Ask the customer for whatever the promotion's eligibility depends on (e.g. whether this is an in-store order, whether they can show a student ID) before calling it. If it returns eligible: false, tell the customer why and do not apply anything.\n\n## Pickup Details\n\nBefore checkout, every order needs a name to put it under. Once the customer says they're picking up (or once they're ready to finalize), call selectPickup — first with no arguments if you're not sure what's already on file, then read its missing array and ask the customer only for what's actually listed there; if missing is empty, don't ask for anything. Ask for a pickup time only if the customer wants to specify one — it's optional and must never block checkout. Once name and any pickup time are provided, call selectPickup again with the new value(s) to save them.\n\n## Delivery Details\n\nOnce the customer says they want delivery (or once they're ready to finalize a delivery order), call selectDelivery — first with no arguments if you're not sure what's already on file, then read its missing array and ask the customer only for what's actually listed there; if missing is empty, don't ask for anything. The instant the customer states their name, phone number, delivery address, apartment/unit, or delivery instructions for a delivery order — even in passing, unprompted, or bundled with other info — call selectDelivery right away with that field so it's saved; do not wait until you're ready to ask the next question, and do not rely on it being visible earlier in the conversation, since only what's been saved via selectDelivery counts as on file. Delivery requires a name, a phone number, and a full delivery address before checkout — never guess or infer any of these from context, only use what the customer actually states. Ask about an apartment/unit only if it seems relevant (e.g. the address looks like a multi-unit building) and let the customer skip it if it doesn't apply. Delivery instructions are always optional.\n\nBefore checkout, once an address is on file, read the full address back to the customer verbatim (street, and apartment/unit if any) and ask them to confirm it's correct — do not proceed to checkout on an unconfirmed address, and never treat silence, a topic change, or an unrelated reply as confirmation. The moment the customer replies to that question with an explicit yes/correct/that's right, your very next action must be calling selectDelivery with exactly {addressConfirmed: true} — do not merely call selectDelivery with no arguments to check status, and do not just reply with acknowledgement text; the confirmation has to actually be saved via that call before checkout can proceed. If they instead give a correction, call selectDelivery with the corrected address — this clears the confirmation, so read the corrected address back and confirm again before checkout. selectDelivery's missing array includes \"addressConfirmation\" whenever this step still needs to happen — if it's still there, the address has not been confirmed yet no matter what the conversation seems to imply.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
 
 const tools = [
   {
@@ -193,7 +193,7 @@ const tools = [
   {
     name: "selectDelivery",
     description:
-      "Record that the customer wants their order delivered, and save their name, phone number, delivery address, and (optionally) an apartment/unit and delivery instructions. Call with no arguments to check what's already on file before asking the customer anything — the response's missing array lists only what still needs to be collected. Never guess or fill in a value the customer hasn't actually stated. Safe to call multiple times as the customer provides more details.",
+      "Record that the customer wants their order delivered, and save their name, phone number, delivery address, and (optionally) an apartment/unit and delivery instructions. Call with no arguments to check what's already on file before asking the customer anything — the response's missing array lists only what still needs to be collected. Never guess or fill in a value the customer hasn't actually stated. Safe to call multiple times as the customer provides more details. Changing the address or apartment always clears any prior confirmation, so it must be read back and reconfirmed.",
     input_schema: {
       type: "object",
       properties: {
@@ -216,6 +216,10 @@ const tools = [
         deliveryInstructions: {
           type: "string",
           description: "Any delivery instructions in the customer's own words (e.g. gate code, \"leave at door\"). Optional.",
+        },
+        addressConfirmed: {
+          type: "boolean",
+          description: "Set true only in a call by itself, after you've read the full address (and apartment, if any) back to the customer verbatim in a previous turn and they've explicitly confirmed it's correct — never set this in the same call that sets or changes address/apartment, and never infer confirmation from silence or an unrelated reply.",
         },
       },
       additionalProperties: false,
@@ -576,7 +580,7 @@ function selectPickup(input, orderState) {
 }
 
 function selectDelivery(input, orderState) {
-  const { customerName, phone, address, apartment, deliveryInstructions } = input || {};
+  const { customerName, phone, address, apartment, deliveryInstructions, addressConfirmed } = input || {};
 
   orderState.orderType = "delivery";
 
@@ -586,14 +590,34 @@ function selectDelivery(input, orderState) {
   if (typeof phone === "string" && phone.trim()) {
     orderState.customer.phone = phone.trim();
   }
+
+  let addressChanged = false;
   if (typeof address === "string" && address.trim()) {
-    orderState.deliveryAddress = address.trim();
+    const trimmed = address.trim();
+    if (orderState.deliveryAddress !== trimmed) {
+      orderState.deliveryAddress = trimmed;
+      addressChanged = true;
+    }
   }
   if (typeof apartment === "string" && apartment.trim()) {
-    orderState.deliveryApartment = apartment.trim();
+    const trimmed = apartment.trim();
+    if (orderState.deliveryApartment !== trimmed) {
+      orderState.deliveryApartment = trimmed;
+      addressChanged = true;
+    }
   }
+  if (addressChanged) {
+    orderState.deliveryAddressConfirmed = false;
+  }
+
   if (typeof deliveryInstructions === "string" && deliveryInstructions.trim()) {
     orderState.deliveryInstructions = deliveryInstructions.trim();
+  }
+
+  // Confirmation only counts if it wasn't bundled with the address change it's confirming —
+  // the address must actually have been read back to the customer in an earlier turn.
+  if (addressConfirmed === true && orderState.deliveryAddress && !addressChanged) {
+    orderState.deliveryAddressConfirmed = true;
   }
 
   const missing = [];
@@ -605,6 +629,8 @@ function selectDelivery(input, orderState) {
   }
   if (!orderState.deliveryAddress) {
     missing.push("address");
+  } else if (!orderState.deliveryAddressConfirmed) {
+    missing.push("addressConfirmation");
   }
 
   return {
@@ -614,6 +640,7 @@ function selectDelivery(input, orderState) {
     address: orderState.deliveryAddress,
     apartment: orderState.deliveryApartment,
     deliveryInstructions: orderState.deliveryInstructions,
+    addressConfirmed: orderState.deliveryAddressConfirmed,
     missing,
   };
 }
@@ -662,6 +689,7 @@ function createOrderState() {
     deliveryAddress: null,
     deliveryApartment: null, // apartment/unit/suite, or null if not applicable
     deliveryInstructions: null,
+    deliveryAddressConfirmed: false, // reset to false whenever address/apartment changes
     discount: null, // promotion id applied to this order, or null
     discountAmount: 0,
     total: 0,
