@@ -6,6 +6,12 @@ const chatInput = document.getElementById("chatInput");
 const chatMessages = document.getElementById("chatMessages");
 const chatSend = chatForm.querySelector(".chat-send");
 
+const navToggle = document.getElementById("navToggle");
+const navList = document.getElementById("navList");
+const contactForm = document.getElementById("contactForm");
+const contactStatus = document.getElementById("contactStatus");
+const contactSubmit = document.getElementById("contactSubmit");
+
 let conversationHistory = [];
 
 function openChat() {
@@ -55,6 +61,56 @@ function resolveTypingIndicator(bubble, text) {
 
 chatToggle.addEventListener("click", toggleChat);
 chatClose.addEventListener("click", closeChat);
+
+navToggle.addEventListener("click", () => {
+  const isOpen = navList.classList.toggle("open");
+  navToggle.setAttribute("aria-expanded", String(isOpen));
+  navToggle.setAttribute("aria-label", isOpen ? "Close menu" : "Open menu");
+});
+
+navList.addEventListener("click", (event) => {
+  if (event.target.tagName === "A" && navList.classList.contains("open")) {
+    navList.classList.remove("open");
+    navToggle.setAttribute("aria-expanded", "false");
+    navToggle.setAttribute("aria-label", "Open menu");
+  }
+});
+
+contactForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const name = contactForm.name.value.trim();
+  const email = contactForm.email.value.trim();
+  const message = contactForm.message.value.trim();
+
+  contactStatus.textContent = "Sending…";
+  contactStatus.className = "contact-status";
+  contactSubmit.disabled = true;
+
+  try {
+    const response = await fetch("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, message }),
+    });
+
+    const data = await response.json();
+
+    if (response.ok) {
+      contactStatus.textContent = "Thanks! Your message has been sent — we'll get back to you soon.";
+      contactStatus.className = "contact-status success";
+      contactForm.reset();
+    } else {
+      contactStatus.textContent = data.error || "Something went wrong. Please try again.";
+      contactStatus.className = "contact-status error";
+    }
+  } catch (err) {
+    contactStatus.textContent = "Sorry, I couldn't reach the server. Please try again.";
+    contactStatus.className = "contact-status error";
+  } finally {
+    contactSubmit.disabled = false;
+  }
+});
 
 chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();

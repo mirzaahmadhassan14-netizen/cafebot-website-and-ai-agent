@@ -5,7 +5,7 @@ Café web app: a customer-facing site paired with CafeBot, an AI chat assistant 
 ## Structure
 
 - `frontend/` — index.html, styles.css, app.js (customer site + chat widget), staff.html, staff.js (staff dashboard)
-- `backend/` — server code (Express + Anthropic API)
+- `backend/` — server code (Express + Gemini API)
 - `data/` — menu, promotions, and order data
 - `prompts/` — AI system prompt
 
@@ -20,9 +20,10 @@ Requires Node.js.
    ```
 2. Copy `.env.example` to `.env` in the project root and fill in your own values:
    ```
-   ANTHROPIC_API_KEY=your-key-here
+   GEMINI_API_KEY=your-key-here
    PORT=3000
    ```
+   Get a key from [Google AI Studio](https://aistudio.google.com/apikey).
 3. Start the server:
    ```
    npm start
@@ -32,4 +33,5 @@ Requires Node.js.
 ## Notes
 
 - Orders are stored in `data/orders.json` on the local filesystem — fine for development, but not persistent on serverless platforms like Vercel (see the comment above `loadOrders`/`writeOrders` in `backend/server.js`).
+- Contact form submissions are stored the same way, in `data/contact-messages.json` — same persistence caveat applies.
 - The staff dashboard has no authentication; don't expose it publicly as-is.

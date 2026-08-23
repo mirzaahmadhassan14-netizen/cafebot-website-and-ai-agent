@@ -106,10 +106,40 @@ section[id] {
   color: var(--color-primary-dark);
 }
 
-.nav-list {
+.nav {
+  width: 100%;
+}
+
+.nav-toggle {
   display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 40px;
+  height: 40px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.nav-toggle span {
+  display: block;
+  height: 2px;
+  width: 100%;
+  background: var(--color-primary-dark);
+  border-radius: 2px;
+}
+
+.nav-list {
+  display: none;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+}
+
+.nav-list.open {
+  display: flex;
 }
 
 .nav-list a {
@@ -119,6 +149,79 @@ section[id] {
 
 .nav-list a:hover {
   color: var(--color-accent);
+}
+
+/* ---------- Contact ---------- */
+.contact {
+  padding: 4.5rem 0;
+  background: var(--color-surface);
+}
+
+.contact-inner {
+  max-width: 560px;
+}
+
+.contact-inner h2 {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
+}
+
+.contact-subtext {
+  color: var(--color-text-muted);
+  margin-bottom: 2rem;
+}
+
+.contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.contact-form label {
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-top: 0.75rem;
+}
+
+.contact-form input,
+.contact-form textarea {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: 1rem;
+  font-family: inherit;
+  color: var(--color-text);
+  background: var(--color-bg);
+  resize: vertical;
+}
+
+.contact-form input:focus,
+.contact-form textarea:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.contact-form .btn {
+  margin-top: 1.25rem;
+  align-self: flex-start;
+}
+
+.contact-form .btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.contact-status {
+  min-height: 1.2em;
+  font-size: 0.9rem;
+}
+
+.contact-status.success {
+  color: #2e7d32;
+}
+
+.contact-status.error {
+  color: #c62828;
 }
 
 /* ---------- Hero ---------- */
@@ -518,6 +621,20 @@ section[id] {
 }
 
 @media (min-width: 768px) {
+  .nav {
+    width: auto;
+  }
+
+  .nav-toggle {
+    display: none;
+  }
+
+  .nav-list {
+    display: flex;
+    flex-direction: row;
+    width: auto;
+  }
+
   .about-inner {
     flex-direction: row;
     text-align: left;

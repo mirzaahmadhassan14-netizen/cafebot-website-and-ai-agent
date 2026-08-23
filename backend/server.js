@@ -4,21 +4,21 @@ require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 const fs = require("fs");
 const crypto = require("crypto");
 const express = require("express");
-const Anthropic = require("@anthropic-ai/sdk");
+const { GoogleGenAI } = require("@google/genai");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const MODEL = "claude-sonnet-5";
+const MODEL = "gemini-3.6-flash";
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_HISTORY_MESSAGES = 20;
 const TAX_RATE = 0.08; // flat sales tax rate applied to every order
 const DELIVERY_FEE = 3.99; // flat fee added only when orderType is "delivery"
 
-if (!process.env.ANTHROPIC_API_KEY) {
-  console.error("ANTHROPIC_API_KEY is not set. Add it to your .env file.");
+if (!process.env.GEMINI_API_KEY) {
+  console.error("GEMINI_API_KEY is not set. Add it to your .env file.");
 }
 
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+const genAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 const systemPrompt = fs.readFileSync(
   path.join(__dirname, "..", "prompts", "system-prompt.md"),
@@ -33,12 +33,12 @@ const promotionsData = JSON.parse(
 const activePromotions = promotionsData.promotions.filter((promo) => promo.active === true);
 const fullSystemPrompt = `${systemPrompt}\n\n## Café Hours & Location (ground truth)\n\n${JSON.stringify(menuData.cafe, null, 2)}\n\n## Menu Items\n\nAlways call the getMenu tool to look up current items, prices, sizes, options, and allergens before answering any menu question. Never state an item or price from memory — only what getMenu returns is valid.\n\n## Adding to an Order\n\nWhen the customer wants to order something, make sure you know the size (if the item has more than one) and any options they want, then call addItemToCart right away — adding to the cart is not the same as finalizing the order, so no extra confirmation is needed to add an item once its size/options are known. Never guess a size or option the customer didn't state — if addItemToCart returns a size_required or invalid_options error, ask the customer and try again with what they say.\n\n## Modifying an Order Item\n\nIf the customer wants to change the quantity, size, or options of something already in their order, call modifyItem with the item's lineIndex from the most recent orderItems list (0-based position) and only the fields that are changing. If you're not sure which line they mean, ask before calling. If modifyItem returns an invalid_size or invalid_options error, tell the customer the valid choices and try again with their answer.\n\n## Removing an Order Item\n\nIf the customer wants to take something off their order or reduce how many they have, call removeItem with the item's lineIndex from the most recent orderItems list. Omit quantity to remove the whole line; include quantity to remove only that many. If you're not sure which line they mean, ask before calling.\n\n## Viewing the Order\n\nIf the customer asks what's in their order, or you need the current lineIndex positions before calling modifyItem or removeItem, call viewCart. It returns items, quantities, and customizations only — it does not include prices or a total; call getOrderTotal for those.\n\n## Recommending Items\n\nAfter adding an item to the order (or whenever it feels natural), you may call getRecommendation to see if there's a complementary item worth mentioning. Offer at most 1-2 items from what it returns, phrased as a low-pressure suggestion — never invent a product of your own. If recommendations is empty, don't suggest anything; just continue. Once you've offered an item, don't bring it up again later in the conversation, whether or not the customer took it.\n\n## Applying Promotions\n\nOnly the promotions listed under Active Promotions below are real — if a customer mentions a discount code or promotion that isn't in that list, tell them it's not valid; never call applyPromotion with a made-up id, and never say a discount was applied without calling applyPromotion first and getting applied: true back. Ask the customer for whatever the promotion's eligibility depends on (e.g. whether this is an in-store order, whether they can show a student ID) before calling it. If it returns eligible: false, tell the customer why and do not apply anything.\n\n## Pickup Details\n\nBefore checkout, every order needs a name to put it under. Once the customer says they're picking up (or once they're ready to finalize), call selectPickup — first with no arguments if you're not sure what's already on file, then read its missing array and ask the customer only for what's actually listed there; if missing is empty, don't ask for anything. Ask for a pickup time only if the customer wants to specify one — it's optional and must never block checkout. Once name and any pickup time are provided, call selectPickup again with the new value(s) to save them.\n\n## Delivery Details\n\nOnce the customer says they want delivery (or once they're ready to finalize a delivery order), call selectDelivery — first with no arguments if you're not sure what's already on file, then read its missing array and ask the customer only for what's actually listed there; if missing is empty, don't ask for anything. The instant the customer states their name, phone number, delivery address, apartment/unit, or delivery instructions for a delivery order — even in passing, unprompted, or bundled with other info — call selectDelivery right away with that field so it's saved; do not wait until you're ready to ask the next question, and do not rely on it being visible earlier in the conversation, since only what's been saved via selectDelivery counts as on file. Delivery requires a name, a phone number, and a full delivery address before checkout — never guess or infer any of these from context, only use what the customer actually states. Ask about an apartment/unit only if it seems relevant (e.g. the address looks like a multi-unit building) and let the customer skip it if it doesn't apply. Delivery instructions are always optional.\n\nBefore checkout, once an address is on file, read the full address back to the customer verbatim (street, and apartment/unit if any) and ask them to confirm it's correct — do not proceed to checkout on an unconfirmed address, and never treat silence, a topic change, or an unrelated reply as confirmation. The moment the customer replies to that question with an explicit yes/correct/that's right, your very next action must be calling selectDelivery with exactly {addressConfirmed: true} — do not merely call selectDelivery with no arguments to check status, and do not just reply with acknowledgement text; the confirmation has to actually be saved via that call before checkout can proceed. If they instead give a correction, call selectDelivery with the corrected address — this clears the confirmation, so read the corrected address back and confirm again before checkout. selectDelivery's missing array includes \"addressConfirmation\" whenever this step still needs to happen — if it's still there, the address has not been confirmed yet no matter what the conversation seems to imply.\n\n## Order Total\n\nNever calculate, estimate, round, or state a subtotal, discount amount, tax, delivery fee, or final total yourself — always call getOrderTotal and quote its numbers exactly, word for word. The subtotal figures returned by addItemToCart, modifyItem, and removeItem are informational only and do not include tax or delivery fee; only getOrderTotal's total is the real, final amount. Call it whenever the customer asks about price, and call it again right before finalizing an order so the total reflects any last-minute changes.\n\n## Order Summary\n\nBefore finalizing any order, call getOrderSummary and present exactly what it returns — items with quantities and customizations, fulfillment details (pickup name/time, or delivery name/phone/address/apartment/instructions), any applied promotion, and the full price breakdown through the final total — so the customer can review everything together before confirming. Never assemble, word, or total this summary yourself. If readyForCheckout is false, resolve whatever its missing array lists (using getMenu/addItemToCart, selectPickup, or selectDelivery as appropriate) before treating the order as ready — don't present it as final while anything is still missing.\n\n## Finalizing the Order\n\nAn order is only ever placed by calling finalizeOrder with customerConfirmed: true — never say or imply an order has been placed, submitted, or finalized any other way. After presenting the full getOrderSummary, explicitly ask the customer to confirm placing the order exactly as summarized. Only an unambiguous yes/confirm in direct response to that question counts as confirmation — treat silence, a question, a change request, or any other non-affirmative or unclear reply as not confirming, and ask again rather than guessing. If finalizeOrder returns not_ready, resolve whatever its missing details are first; if it returns not_confirmed, present the summary again and wait for a clear yes before calling it again. Once it succeeds, tell the customer their order is placed and give them the returned orderId as their reference. From that point on, every other order tool will refuse further changes — if the customer wants something different after that, tell them this order is already placed and take a new order instead.\n\n## Active Promotions (only these may ever be applied; if empty, no promotions are currently running)\n\n${JSON.stringify(activePromotions, null, 2)}`;
 
-const tools = [
+const functionDeclarations = [
   {
     name: "getMenu",
     description:
       "Get the café's current menu — only items that are active/available right now, with category, description, sizes, prices, options, and allergens.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {},
       additionalProperties: false,
@@ -48,7 +48,7 @@ const tools = [
     name: "addItemToCart",
     description:
       "Add one menu item to the customer's order. Only call this after size and any needed options have been confirmed with the customer — if the item has more than one size and none is given, this returns a size_required error instead of guessing.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         itemId: {
@@ -79,7 +79,7 @@ const tools = [
     name: "modifyItem",
     description:
       "Change the quantity, size, and/or options of an item already in the customer's order. Identify the item by its position in the orderItems array (0-based lineIndex), as last returned by addItemToCart or modifyItem. Only include the fields that are changing; omitted fields keep their current value.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         lineIndex: {
@@ -110,7 +110,7 @@ const tools = [
     name: "removeItem",
     description:
       "Remove an item from the customer's order, or reduce its quantity. Identify the item by its position in the orderItems array (0-based lineIndex), as last returned by addItemToCart, modifyItem, or removeItem. If quantity is omitted, the whole line is removed; if quantity is given and less than the current quantity, that many are subtracted instead of removing the line.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         lineIndex: {
@@ -133,7 +133,7 @@ const tools = [
     name: "viewCart",
     description:
       "Get a concise, itemized summary of everything currently in the customer's order — item name, size, quantity, and options for each line, in lineIndex order. Does not include prices or a total.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {},
       additionalProperties: false,
@@ -143,7 +143,7 @@ const tools = [
     name: "getRecommendation",
     description:
       "Get 1-2 real, currently-available menu items that would complement the customer's current order (e.g. a pastry to go with a drink-only order, or a drink to go with a food-only order). Only ever suggest items this tool returns — never invent a product. If it returns an empty recommendations array, do not offer a suggestion. Each item is only ever returned once per session, so once you've mentioned it, don't bring it up again even if the customer didn't take it.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {},
       additionalProperties: false,
@@ -153,7 +153,7 @@ const tools = [
     name: "applyPromotion",
     description:
       "Check an active promotion's eligibility against the current order and, if eligible, apply it. Only ever call this with a promotionId from the Active Promotions list in your system prompt — never with a code or name the customer made up, and never tell the customer a discount is applied without calling this first. If the promotion is unknown or inactive, this returns an error instead of applying anything.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         promotionId: {
@@ -177,7 +177,7 @@ const tools = [
     name: "selectPickup",
     description:
       "Record that the customer is picking up their order, and save their name and (optionally) a requested pickup time. Call with no arguments to check what's already on file before asking the customer anything — the response's missing array lists only what still needs to be collected. Safe to call multiple times as the customer provides more details.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         customerName: {
@@ -196,7 +196,7 @@ const tools = [
     name: "selectDelivery",
     description:
       "Record that the customer wants their order delivered, and save their name, phone number, delivery address, and (optionally) an apartment/unit and delivery instructions. Call with no arguments to check what's already on file before asking the customer anything — the response's missing array lists only what still needs to be collected. Never guess or fill in a value the customer hasn't actually stated. Safe to call multiple times as the customer provides more details. Changing the address or apartment always clears any prior confirmation, so it must be read back and reconfirmed.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         customerName: {
@@ -231,7 +231,7 @@ const tools = [
     name: "getOrderTotal",
     description:
       "Get the deterministic, authoritative price breakdown for the current order — subtotal from real menu prices and quantities, any active promotion discount, tax, and delivery fee (if this is a delivery order) — and the final total. Never calculate, estimate, or state any of these figures yourself; always call this tool and quote its numbers exactly. Call it whenever the customer asks about price, and again right before finalizing so the total reflects the order's current state.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {},
       additionalProperties: false,
@@ -241,7 +241,7 @@ const tools = [
     name: "getOrderSummary",
     description:
       "Get the complete, deterministic order summary to present before checkout — items with quantities and customizations, fulfillment details (pickup or delivery, whichever applies), any applied promotion, and the full price breakdown and total. Never assemble or word a summary yourself; always call this and present exactly what it returns. If readyForCheckout is false, its missing array lists what still has to be collected (via the appropriate tool) before checkout can proceed — present the summary as a work in progress, not a final one, until missing is empty.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {},
       additionalProperties: false,
@@ -251,7 +251,7 @@ const tools = [
     name: "finalizeOrder",
     description:
       "Finalize and save the order — this is the only way an order is ever actually placed; never say or imply an order has been placed, submitted, or finalized any other way. Only call this with customerConfirmed: true immediately after the customer gives a clear, unambiguous yes/confirm in direct response to the exact summary from getOrderSummary — silence, a question, a change request, or any other non-affirmative or unclear reply does not count, and must not be treated as confirmation. Returns an error instead of finalizing if the order isn't ready or hasn't been confirmed. On success, returns an orderId — share it with the customer as their order reference.",
-    input_schema: {
+    parametersJsonSchema: {
       type: "object",
       properties: {
         customerConfirmed: {
@@ -1026,42 +1026,42 @@ app.post("/api/chat", async (req, res) => {
 
   const history = sanitizeHistory(conversationHistory);
   const userMessage = { role: "user", content: message.trim() };
-  const workingMessages = [...history, userMessage];
+  const workingContents = [...history, userMessage].map((entry) => ({
+    role: entry.role === "assistant" ? "model" : "user",
+    parts: [{ text: entry.content }],
+  }));
   const MAX_TOOL_ITERATIONS = 5;
 
   try {
     let reply = "Sorry, I'm having trouble completing that request. Please try again.";
 
     for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
-      const completion = await anthropic.messages.create({
+      const completion = await genAI.models.generateContent({
         model: MODEL,
-        max_tokens: 1024,
-        system: fullSystemPrompt,
-        tools,
-        messages: workingMessages,
+        contents: workingContents,
+        config: {
+          systemInstruction: fullSystemPrompt,
+          tools: [{ functionDeclarations }],
+        },
       });
 
-      if (completion.stop_reason !== "tool_use") {
-        reply =
-          completion.content
-            .filter((block) => block.type === "text")
-            .map((block) => block.text)
-            .join("\n")
-            .trim() || "Sorry, I didn't catch that — could you rephrase?";
+      const functionCalls = completion.functionCalls || [];
+      if (functionCalls.length === 0) {
+        reply = (completion.text || "").trim() || "Sorry, I didn't catch that — could you rephrase?";
         break;
       }
 
-      workingMessages.push({ role: "assistant", content: completion.content });
+      workingContents.push(completion.candidates[0].content);
 
-      const toolResults = completion.content
-        .filter((block) => block.type === "tool_use")
-        .map((block) => ({
-          type: "tool_result",
-          tool_use_id: block.id,
-          content: executeTool(block.name, block.input, req.orderState),
-        }));
+      const responseParts = functionCalls.map((call) => ({
+        functionResponse: {
+          id: call.id,
+          name: call.name,
+          response: { result: JSON.parse(executeTool(call.name, call.args, req.orderState)) },
+        },
+      }));
 
-      workingMessages.push({ role: "user", content: toolResults });
+      workingContents.push({ role: "user", parts: responseParts });
     }
 
     res.json({
@@ -1074,8 +1074,11 @@ app.post("/api/chat", async (req, res) => {
     });
   } catch (err) {
     console.error("CafeBot API error:", err.message);
+    const rateLimited = err.status === 429;
     res.status(502).json({
-      reply: "Sorry, I'm having trouble connecting right now. Please try again in a moment.",
+      reply: rateLimited
+        ? "Sorry, CafeBot is getting a lot of requests right now. Please wait a moment and try again."
+        : "Sorry, I'm having trouble connecting right now. Please try again in a moment.",
       conversationHistory: [...history, userMessage],
     });
   }
@@ -1100,6 +1103,44 @@ app.post("/api/orders/:orderId/advance", (req, res) => {
   order.status = ORDER_STATUS_SEQUENCE[currentIndex + 1];
   writeOrders(orders);
   res.json(order);
+});
+
+// Same dev/demo-only file-storage caveat as orders storage above.
+const CONTACT_FILE = path.join(__dirname, "..", "data", "contact-messages.json");
+const CONTACT_NAME_MAX = 100;
+const CONTACT_EMAIL_MAX = 150;
+const CONTACT_MESSAGE_MAX = 1000;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function saveContactMessage({ name, email, message }) {
+  const entry = {
+    id: crypto.randomUUID(),
+    timestamp: new Date().toISOString(),
+    name,
+    email,
+    message,
+  };
+  const existing = JSON.parse(fs.readFileSync(CONTACT_FILE, "utf8"));
+  existing.push(entry);
+  fs.writeFileSync(CONTACT_FILE, JSON.stringify(existing, null, 2));
+  return entry;
+}
+
+app.post("/api/contact", (req, res) => {
+  const { name, email, message } = req.body || {};
+
+  if (typeof name !== "string" || !name.trim() || name.trim().length > CONTACT_NAME_MAX) {
+    return res.status(400).json({ error: `Name is required and must be under ${CONTACT_NAME_MAX} characters.` });
+  }
+  if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim()) || email.trim().length > CONTACT_EMAIL_MAX) {
+    return res.status(400).json({ error: "A valid email is required." });
+  }
+  if (typeof message !== "string" || !message.trim() || message.trim().length > CONTACT_MESSAGE_MAX) {
+    return res.status(400).json({ error: `Message is required and must be under ${CONTACT_MESSAGE_MAX} characters.` });
+  }
+
+  saveContactMessage({ name: name.trim(), email: email.trim(), message: message.trim() });
+  res.json({ success: true });
 });
 
 app.listen(PORT, () => {

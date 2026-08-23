@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Bean & Brew Café — fresh roasted coffee, house-made pastries, and a cozy neighborhood spot. View our menu, hours, and location, or chat with CafeBot to place an order.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>☕</text></svg>">
   <title>Bean & Brew Café</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -11,12 +13,16 @@
   <header class="site-header">
     <div class="container header-inner">
       <a href="#home" class="logo">Bean&nbsp;&amp;&nbsp;Brew</a>
+      <button type="button" class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="navList" aria-label="Open menu">
+        <span></span><span></span><span></span>
+      </button>
       <nav class="nav">
-        <ul class="nav-list">
+        <ul class="nav-list" id="navList">
           <li><a href="#home">Home</a></li>
           <li><a href="#about">About</a></li>
           <li><a href="#menu">Menu</a></li>
           <li><a href="#hours">Hours &amp; Location</a></li>
+          <li><a href="#contact">Contact</a></li>
         </ul>
       </nav>
     </div>
@@ -136,6 +142,26 @@
         </div>
       </div>
     </section>
+
+    <section id="contact" class="contact">
+      <div class="container contact-inner">
+        <h2>Get in Touch</h2>
+        <p class="contact-subtext">Questions, feedback, or catering requests — send us a message and we'll get back to you.</p>
+        <form class="contact-form" id="contactForm">
+          <label for="contactName">Name</label>
+          <input type="text" id="contactName" name="name" required maxlength="100" autocomplete="name">
+
+          <label for="contactEmail">Email</label>
+          <input type="email" id="contactEmail" name="email" required maxlength="150" autocomplete="email">
+
+          <label for="contactMessage">Message</label>
+          <textarea id="contactMessage" name="message" required maxlength="1000" rows="4"></textarea>
+
+          <button type="submit" class="btn btn-primary" id="contactSubmit">Send Message</button>
+          <p class="contact-status" id="contactStatus" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
@@ -146,6 +172,7 @@
         <li><a href="#about">About</a></li>
         <li><a href="#menu">Menu</a></li>
         <li><a href="#hours">Hours &amp; Location</a></li>
+        <li><a href="#contact">Contact</a></li>
       </ul>
     </div>
   </footer>
